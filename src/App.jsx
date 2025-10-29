@@ -39,6 +39,11 @@ export default function App() {
   const [totalFishDetected, setTotalFishDetected] = useState(0);
   const [capturedImages, setCapturedImages] = useState([]);
   const [lastDetectionTime, setLastDetectionTime] = useState(0);
+  
+  // Camera selection states
+  const [availableCameras, setAvailableCameras] = useState([]);
+  const [selectedCameraId, setSelectedCameraId] = useState(null);
+  const [currentStream, setCurrentStream] = useState(null);
 
   // Load Actual Fish Detection Model (COCO-SSD based)
   useEffect(() => {
@@ -55,7 +60,36 @@ export default function App() {
     loadModel();
   }, []);
 
-  // camera - using device 1 as default
+  // Camera switching function
+  const switchCamera = useCallback(async (deviceId) => {
+    try {
+      // Stop current stream if it exists
+      if (currentStream) {
+        currentStream.getTracks().forEach(track => track.stop());
+      }
+      
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: {
+          deviceId: deviceId ? { exact: deviceId } : undefined,
+          width: 640,
+          height: 480
+        }
+      });
+      
+      if (videoRef.current) {
+        videoRef.current.srcObject = stream;
+        setCurrentStream(stream);
+        setSelectedCameraId(deviceId);
+        
+        const selectedCamera = availableCameras.find(cam => cam.deviceId === deviceId);
+        console.log('✅ Camera switched to:', selectedCamera ? selectedCamera.label : 'Default camera');
+      }
+    } catch (err) {
+      console.error("❌ Camera switch error:", err);
+    }
+  }, [currentStream, availableCameras]);
+
+  // camera - prioritize USB cameras over built-in cameras with selection support
   useEffect(() => {
     const initCamera = async () => {
       try {
@@ -63,10 +97,33 @@ export default function App() {
         const devices = await navigator.mediaDevices.enumerateDevices();
         const videoDevices = devices.filter(device => device.kind === 'videoinput');
         
+        // Store available cameras for the selector
+        setAvailableCameras(videoDevices);
+        
         console.log('📹 Available cameras:', videoDevices.map((d, i) => `${i}: ${d.label}`));
         
-        // Use device 1 if available, otherwise use default
-        const deviceId = videoDevices.length > 1 ? videoDevices[1].deviceId : undefined;
+        // Smart USB camera detection - look for USB camera keywords in labels
+        let usbCamera = null;
+        const usbKeywords = ['usb', 'webcam', 'external', 'logitech', 'microsoft', 'hp', 'dell', 'generic'];
+        
+        // First, try to find an obvious USB camera by label
+        usbCamera = videoDevices.find(device => {
+          const label = device.label.toLowerCase();
+          return usbKeywords.some(keyword => label.includes(keyword)) && 
+                 !label.includes('integrated') && 
+                 !label.includes('built-in') &&
+                 !label.includes('facetime');
+        });
+        
+        // If no obvious USB camera found, use device 1 (second camera) as fallback
+        if (!usbCamera && videoDevices.length > 1) {
+          usbCamera = videoDevices[1];
+        }
+        
+        // Use the detected USB camera, or fallback to default
+        const deviceId = usbCamera ? usbCamera.deviceId : undefined;
+        
+        console.log('🎯 Selected camera:', usbCamera ? `${usbCamera.label} (USB Priority)` : 'Default camera');
         
         const stream = await navigator.mediaDevices.getUserMedia({ 
           video: { 
@@ -78,17 +135,20 @@ export default function App() {
         
         if (videoRef.current) {
           videoRef.current.srcObject = stream;
-          console.log('✅ Camera initialized:', deviceId ? 'Device 1' : 'Default camera');
+          setCurrentStream(stream);
+          setSelectedCameraId(deviceId);
+          console.log('✅ Camera initialized:', usbCamera ? `USB Camera: ${usbCamera.label}` : 'Default camera');
         }
       } catch (err) {
         console.error("❌ Camera error:", err);
-        // Fallback to default camera if device 1 fails
+        // Fallback to default camera if USB camera fails
         try {
           const stream = await navigator.mediaDevices.getUserMedia({ 
             video: { width: 640, height: 480 } 
           });
           if (videoRef.current) {
             videoRef.current.srcObject = stream;
+            setCurrentStream(stream);
             console.log('✅ Using fallback default camera');
           }
         } catch (fallbackErr) {
@@ -340,6 +400,15 @@ export default function App() {
     return () => ws.close();
   }, [location]);
 
+  // Cleanup camera stream on unmount
+  useEffect(() => {
+    return () => {
+      if (currentStream) {
+        currentStream.getTracks().forEach(track => track.stop());
+      }
+    };
+  }, [currentStream]);
+
   const cardStyle = {
     background: "linear-gradient(145deg, rgba(30, 41, 59, 0.95) 0%, rgba(15, 23, 42, 0.95) 100%)",
     borderRadius: 20,
@@ -477,6 +546,56 @@ export default function App() {
             >
               <span style={{ fontSize: 18 }}>📊</span> Export Excel
             </button>
+            
+            {/* Camera Selector */}
+            {availableCameras.length > 1 && (
+              <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                <label style={{ fontSize: 12, color: "#94a3b8", fontWeight: 600, letterSpacing: "1px" }}>
+                  📹 CAMERA SOURCE
+                </label>
+                <select
+                  value={selectedCameraId || ''}
+                  onChange={(e) => switchCamera(e.target.value || null)}
+                  style={{
+                    background: "linear-gradient(135deg, rgba(30, 41, 59, 0.95) 0%, rgba(15, 23, 42, 0.95) 100%)",
+                    border: "1px solid rgba(59, 130, 246, 0.4)",
+                    borderRadius: 12,
+                    padding: "12px 16px",
+                    color: "#fff",
+                    fontSize: 13,
+                    fontWeight: 600,
+                    cursor: "pointer",
+                    backdropFilter: "blur(10px)",
+                    boxShadow: "0 8px 24px rgba(59, 130, 246, 0.3)",
+                    minWidth: 200,
+                    outline: "none"
+                  }}
+                  onMouseOver={(e) => {
+                    e.currentTarget.style.borderColor = "rgba(59, 130, 246, 0.7)";
+                    e.currentTarget.style.boxShadow = "0 12px 32px rgba(59, 130, 246, 0.5)";
+                  }}
+                  onMouseOut={(e) => {
+                    e.currentTarget.style.borderColor = "rgba(59, 130, 246, 0.4)";
+                    e.currentTarget.style.boxShadow = "0 8px 24px rgba(59, 130, 246, 0.3)";
+                  }}
+                >
+                  {availableCameras.map((camera, index) => (
+                    <option 
+                      key={camera.deviceId} 
+                      value={camera.deviceId}
+                      style={{ 
+                        background: "#1e293b", 
+                        color: "#fff",
+                        padding: "8px"
+                      }}
+                    >
+                      📹 {camera.label || `Camera ${index + 1}`}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+            
             <div style={{
               ...metricCardStyle,
               padding: "14px 28px",
@@ -603,6 +722,11 @@ export default function App() {
                 fontWeight: 700
               }}>
                 <span style={{ color: "#10b981", fontWeight: 800 }}>● LIVE</span> | AI Detection Active
+                {availableCameras.length > 1 && (
+                  <div style={{ marginTop: 4, fontSize: 11, color: "#60a5fa" }}>
+                    📹 {availableCameras.find(cam => cam.deviceId === selectedCameraId)?.label || 'Default Camera'}
+                  </div>
+                )}
               </div>
               <div style={{
                 position: "absolute",

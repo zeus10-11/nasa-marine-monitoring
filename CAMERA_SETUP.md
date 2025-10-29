@@ -1,30 +1,36 @@
-# ✅ Camera Changed to Device 1 (External Camera)
+# ✅ Camera Updated to Smart USB Detection
 
 ## What Changed:
-The camera now **automatically selects Camera Device 1** (typically your external/USB camera) as the default.
+The camera now **intelligently detects and prioritizes USB cameras** over built-in cameras.
 
 ## How It Works:
-1. **Detects all available cameras** on your system
-2. **Lists them in console** so you can see which is which
-3. **Uses Device 1** (second camera) if available
-4. **Falls back to default** if only one camera exists
+1. **Scans all available cameras** on your system
+2. **Looks for USB camera keywords** in device labels:
+   - "USB", "Webcam", "External"
+   - "Logitech", "Microsoft", "HP", "Dell"
+   - "Generic" (common USB camera identifier)
+3. **Excludes built-in cameras** with keywords:
+   - "Integrated", "Built-in", "FaceTime"
+4. **Falls back to Device 1** if no obvious USB camera found
+5. **Uses default camera** only if no other options
 
 ## To Test:
 
 1. **Refresh your browser** at http://localhost:3000
 2. **Open browser console** (F12)
-3. **Look for this message:**
+3. **Look for these messages:**
    ```
    📹 Available cameras: 
    0: Integrated Camera
-   1: USB Camera (or your external camera name)
-   ✅ Camera initialized: Device 1
+   1: USB Camera 2.0
+   🎯 Selected camera: USB Camera 2.0 (USB Priority)
+   ✅ Camera initialized: USB Camera: USB Camera 2.0
    ```
 
-## Camera Device Order:
-- **Device 0** = Built-in laptop camera (usually front-facing)
-- **Device 1** = External USB camera or second camera
-- **Device 2+** = Additional cameras if connected
+## Priority Order:
+1. **Smart USB Detection** = Any camera with USB keywords in name
+2. **Device 1 Fallback** = Second camera if no USB keywords found  
+3. **Default Camera** = First available camera as last resort
 
 ## If You Want to Change Camera:
 

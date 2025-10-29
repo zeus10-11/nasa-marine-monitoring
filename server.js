@@ -5,7 +5,7 @@ const WebSocket = require("ws");
 const app = express();
 
 // change to your serial port name (Windows e.g. "COM4", Linux e.g. "/dev/ttyUSB0")
-const SERIAL_PORT = "COM3";
+const SERIAL_PORT = "COM4";  // Updated to try COM4 (Bluetooth port)
 const BAUD_RATE = 115200;
 
 const HTTP_PORT = 4000;   // optional static server
